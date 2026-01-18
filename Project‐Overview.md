@@ -3,7 +3,7 @@
 ## Background
 
 ## Goals
-
+build the program
 ## Scope
 
 ### In Scope
