@@ -12,7 +12,7 @@
 
 ## Use-Case UML
 
-!\[Use Case UML](usecase.png)
+<img width="1884" height="1239" alt="usecase" src="https://github.com/user-attachments/assets/a19c6bfc-251b-41a2-9eff-46163f1643ca" />
 
 # Use-Case Templates
 
