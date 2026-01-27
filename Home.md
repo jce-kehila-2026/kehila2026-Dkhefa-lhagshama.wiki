@@ -5,11 +5,11 @@ Welcome to the project wiki.
 A smart community platform that connects beneficiaries, NGOs, volunteers, and Ethiopian-community businesses, and supports request management + community directories + impact insights.
 
 ## Quick Navigation
-* [[Project-Overview]]
-* [[System-Requirements]]
-* [[Risk-Assessment]]
-* [[Use-Case-Documentation]]
-* [[Test-Plan]]
+* [[Project-Overview.md]]
+* [[System-Requirements.md]]
+* [[Risk-Assessment.md]]
+* [[Use-Case-Documentation.md]]
+* [[Test-Plan.md]]
 ## Project Status
 Just Started
 
@@ -22,10 +22,10 @@ Just Started
 * Approval Workflow (profiles are public only after admin approval)
 
 ## Getting Started
-1. Check the [[Project Overview]] for background information
-2. Review the [[System Requirements]] for detailed specifications
-3. Understand the system design in [[Use Case Documentation]]
-4. Review potential risks in [[Risk Assessment]]
+1. Check the [[Project-Overview.md]] for background information
+2. Review the [[SystemRequirements.md]] for detailed specifications
+3. Understand the system design in [[Use-Case-Documentation.md]]
+4. Review potential risks in [[Risk-Assessment.md]]
 5. Download [<Link to Developer Guide>]
 
 ## Contact
