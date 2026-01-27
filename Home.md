@@ -23,10 +23,10 @@ Just Started
 * Approval Workflow (profiles are public only after admin approval)
 
 ## Getting Started
-1. Check the [[Project-Overview.md]] for background information
-2. Review the [[SystemRequirements.md]] for detailed specifications
-3. Understand the system design in [[Use-Case-Documentation.md]]
-4. Review potential risks in [[Risk-Assessment.md]]
+1. Check the [Project Overview](Project‐Overview) for background information
+2. Review the [System Requirements](System‐Requirements) for detailed specifications
+3. Understand the system design in [Use Case Documentation](Use‐Case‐Documentation)
+4. Review potential risks in [Risk Assessment](Risk‐Assessment)
 5. Download [<Link to Developer Guide>]
 
 ## Contact
