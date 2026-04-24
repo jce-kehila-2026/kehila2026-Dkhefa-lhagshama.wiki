@@ -43,7 +43,3 @@ The data model covers the 12 entities of the platform — `users`, `requests`, `
 Layout convention: hub entities (`users`, `requests`, `referrals`, `chats`) are placed in the center column, reference/catalog data (`categories`, `regions`, `organizations`, `answers`) on the left, and leaf entities (`businesses`, `attachments`, `messages`, `auditLogs`) on the right. Association lines are orthogonal to keep relationships readable.
 
 `referrals.targetId` is a typed polymorphic reference resolved through `targetType` (`internal_staff` | `external_org` | `external_business` | `answer`); it is intentionally not drawn as an association to avoid four overlapping arrows from the same class. The structural edges — `requests → referrals` and `users → referrals` (createdBy) — are drawn.
-
----
-
-**Source files:** [`architecture.mdj`](../architecture.mdj) · [`db-design.mdj`](../db-design.mdj) · [`generate_mdj.py`](../generate_mdj.py)
