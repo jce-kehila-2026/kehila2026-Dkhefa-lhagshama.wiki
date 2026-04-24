@@ -8,7 +8,7 @@ This page describes the high-level architecture and data design of the **Push fo
 
 The system follows a classic **3-tier architecture** — Presentation, Logic, and Data — stacked top-to-bottom. Each tier is a tree: a root node fans out to named groups, which fan out to concrete elements. The three tiers are connected by vertical dependency arrows: the UI **Calls** the service layer, which **Reads/Writes** the data layer.
 
-![Architecture Diagram](images/architecture.png)
+![Architecture Diagram]<img width="1887" height="735" alt="image" src="https://github.com/user-attachments/assets/8061c60a-b0e9-49dc-b775-9159c6138f3a" />
 
 **Presentation Layer** — user-facing screens, grouped by section
 - **Home Screen** — landing page with live impact numbers and the two primary calls to action (request help from Push for Fulfillment / find community answers)
