@@ -7,7 +7,7 @@ A smart community platform that connects beneficiaries, NGOs, volunteers, and Et
 ## Quick Navigation
 * [Project Overview](Project‐Overview)
 * [System Requirements](System‐Requirements)
-* [Architecture & Design](Architecture%E2%80%90&%E2%80%90Design)
+* [Architecture and Design](Architecture and Design)
 * [Risk Assessment](Risk‐Assessment)
 * [Use Case Documentation](Use‐Case‐Documentation)
 * [Test Plan](Test‐Plan)
