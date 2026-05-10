@@ -4,7 +4,19 @@ This page describes the high-level architecture and data design of the **Push fo
 
 ### Overview
 
-The system follows a classic **3-tier architecture** — Presentation, Logic, and Data — stacked top-to-bottom. Each tier is a tree: a root node fans out to named groups, which fan out to concrete elements. The three tiers are connected by vertical dependency arrows: the UI **Calls** the service layer, which **Reads/Writes** the data layer.
+The system follows a classic **3-tier architecture** — Presentation, Logic, and Data — stacked top-to-bottom. Each tier is a tree: a root node fans out to named groups, which fan out to concrete elements.
+
+The three tiers are connected by vertical dependency arrows on the diagram: the UI **Calls** the service layer, which **Reads/Writes** the data layer. The arrows are intentionally generic so the architecture stays stable if specific technologies change.
+
+### Stack mapping (concrete technology per tier)
+
+| Tier | Technology | Lives in |
+|---|---|---|
+| Presentation | React 18 + Next.js (Pages Router) + Tailwind CSS | `frontend/` |
+| Logic | Node.js + Express + Firebase Admin SDK | `backend/` |
+| Data | Firebase — Firestore (DB) + Auth + Storage | Firebase managed services |
+
+In concrete terms: the Next.js UI calls the Express API over HTTP, and the Express service reads/writes Firebase via the Firebase Admin SDK.
 
 <img width="1887" height="735" alt="image" src="https://github.com/user-attachments/assets/8061c60a-b0e9-49dc-b775-9159c6138f3a" />
 

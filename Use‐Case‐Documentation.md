@@ -36,8 +36,8 @@
 ## User Use cases:
 ## UC-01: Submit Assistance Request
 **Name:** Submit Assistance Request  
-**Brief Description:** A community member submits a digital assistance request through a smart form and can attach documents.  
-**Actors:** Primary: Community Member<br>Secondary: Database  
+**Brief Description:** A community member submits a digital assistance request through a smart form and can attach documents. A volunteer may submit on behalf of a beneficiary with low digital literacy.  
+**Actors:** Primary: Community Member<br>Alternate Primary: Volunteer (when filling on behalf)<br>Secondary: Database  
 **Preconditions:**
 - User is logged in.
 - System is available.
@@ -52,12 +52,14 @@
 8. System shows confirmation and notifies Admin.
 **Alternate Flow:**
 - A1: Request is not suitable for the association → system suggests alternative organizations (extend).
+- A2 (Volunteer fills on behalf — extends UC-01): a volunteer authenticates with their account, selects "submit on behalf of <beneficiary>", and completes the form for the beneficiary. The request is recorded with `submittedBy: <volunteer-uid>` and `beneficiaryId: <beneficiary-uid>`. Mitigates Risk #4 (Low Digital Literacy).
 **Exception Flows:**
 - E1: Missing/invalid required fields → system shows errors and blocks submission.
 - E2: Invalid file type/size → system rejects file and asks for a valid upload.
 - E3: Database error → system shows failure message and saves as draft if possible.
 **Postconditions:**
 - Request is stored and visible to Admin for review and assignment.
+- Request lifecycle starts in `pending` and transitions through `pending → inReview → assigned → inProgress → resolved`, with branches to `needsChanges` and `rejected`. (The full state list matches the `requests.status` enum on the class diagram.)
 
 ---
 
