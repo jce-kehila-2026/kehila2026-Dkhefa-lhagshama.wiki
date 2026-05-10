@@ -7,7 +7,7 @@ A smart community platform that connects beneficiaries, NGOs, volunteers, and Et
 ## Quick Navigation
 * [Project Overview](Project‐Overview)
 * [System Requirements](System‐Requirements)
-* [Architecture and Design](Architecture-and-Design)
+* [Architecture and Design](https://github.com/jce-kehila-2026/kehila2026-Dkhefa-lhagshama/wiki/Architecture-and-Design)
 * [Risk Assessment](Risk‐Assessment)
 * [Use Case Documentation](Use‐Case‐Documentation)
 * [Test Plan](Test‐Plan)
