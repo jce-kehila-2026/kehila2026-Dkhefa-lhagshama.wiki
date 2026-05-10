@@ -7,7 +7,6 @@ A smart community platform that connects beneficiaries, NGOs, volunteers, and Et
 ## Quick Navigation
 * [Project Overview](Project‐Overview)
 * [System Requirements](System‐Requirements)
-* [Architecture and Design](Architecture-and-Design)
 * [Risk Assessment](Risk‐Assessment)
 * [Use Case Documentation](Use‐Case‐Documentation)
 * [Test Plan](Test‐Plan)
@@ -28,6 +27,7 @@ Just Started
 2. Review the [System Requirements](System‐Requirements) for detailed specifications
 3. Understand the system design in [Use Case Documentation](Use‐Case‐Documentation)
 4. Review potential risks in [Risk Assessment](Risk‐Assessment)
+5. Download [<Link to Developer Guide>]
 
 ## Contact
 For any questions or concerns, please open an issue in the GitHub repository.
