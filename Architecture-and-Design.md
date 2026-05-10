@@ -1,5 +1,3 @@
-# Architecture and Design
-
 This page describes the high-level architecture and data design of the **Push for Fulfillment – Community Platform** (עמותת דחיפה להגשמה).
 
 ## System Architecture
