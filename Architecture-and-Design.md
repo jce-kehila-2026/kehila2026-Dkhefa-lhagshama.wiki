@@ -53,3 +53,26 @@ The data model covers the 12 entities of the platform — `users`, `requests`, `
 Layout convention: hub entities (`users`, `requests`, `referrals`, `chats`) are placed in the center column, reference/catalog data (`categories`, `regions`, `organizations`, `answers`) on the left, and leaf entities (`businesses`, `attachments`, `messages`, `auditLogs`) on the right. Association lines are orthogonal to keep relationships readable.
 
 `referrals.targetId` is a typed polymorphic reference resolved through `targetType` (`internal_staff` | `external_org` | `external_business` | `answer`); it is intentionally not drawn as an association to avoid four overlapping arrows from the same class. The structural edges — `requests → referrals` and `users → referrals` (createdBy) — are drawn.
+
+### Recent schema additions
+
+Three attribute additions extend the model beyond the base entities; all are defined in `generate_mdj.py` and reflected in the regenerated `db-design.mdj`:
+
+- **`users.photoURL`** — an optional profile photo, stored as a Firebase Storage path and served to chat participants through a short-lived signed URL, so a beneficiary sees the name and face of the volunteer handling their case.
+- **`businesses.website`** — an optional external website for a community business, surfaced in the directory's detail view.
+- **`requests`** — the case lifecycle is now explicit: a refined `status` enum, an `archived` flag, a structured `attachments` array (`{ name, path, type, size, uploadedBy }`), and an embedded `referral` (`{ answerId, partnerName, note, referredAt, referredBy }`) that records a hand-off to a partner organisation.
+
+### Request Lifecycle
+
+A request moves through a small set of states governed by a **server-side transition map** — illegal moves are rejected by the API. Every transition is timestamped as a `requestEvents` record, which is what powers the admin Insights dashboard (volume over time, average resolution time, per-volunteer workload).
+
+| State | Meaning | Set by |
+|---|---|---|
+| `pending` | Submitted, awaiting triage | beneficiary (on submit) |
+| `in_progress` | Assigned to a volunteer / handler | admin |
+| `awaiting_review` | Volunteer marked the case done | assigned volunteer |
+| `closed` | Admin confirmed resolution (beneficiary rating opens) | admin |
+| `referred` | Handed off to a partner organisation from the Answers catalog | admin |
+| `rejected` | Cannot be handled | admin |
+
+`archived` is a separate boolean flag rather than a state, so `closed` and `referred` cases stay queryable for statistics while dropping out of the active queues. The admin may **reopen** a closed case (`closed → in_progress`) or **send back** one that is awaiting review. Uploaded documents are private: admins and the assigned volunteer view them only through a re-minted short-lived signed URL, never a public link.
