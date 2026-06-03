@@ -7,50 +7,56 @@ Today, the organization needs **one digital community platform** that centralize
 - Submitting a request to the association through a **smart form** (personal details, category, region, urgency, optional documents).
 - Searching for **community responses** — a catalog of NGOs, initiatives, public bodies, and the concrete community offerings ("answers") they provide. Filterable by field, region, and target audience.
 - A directory of **Ethiopian community businesses**, with free registration and admin approval before public visibility.
-- An internal management area where each request receives a **status**, is assigned to staff or volunteer, and is documented for impact measurement (internal-vs-external referrals, geographic split, need categories).
+- An internal management area where each request receives a **status**, is assigned to a volunteer, and is documented for impact measurement (referrals to partners, geographic split, need categories).
 
 ## Goals
 - Build a smart community platform that connects beneficiaries, volunteers/staff, businesses, and partner NGOs in one place.
-- Enable beneficiaries to submit requests digitally and track them through an internal workflow (status + assignment).
-- Enable a volunteer to submit a request on behalf of a beneficiary with low digital literacy.
-- Provide searchable directories (community responses + community answers + businesses) with filtering, so users find the right support quickly.
-- Track every request referral (internal vs external) so the NGO can measure impact and make data-driven decisions.
-- Support the NGO's management with basic impact / insight data (request counts, need categories, geographic segmentation, referral split).
+- Enable beneficiaries to submit requests digitally and track them through an internal workflow (status + assignment), rating the outcome once a request is closed.
+- Enable a volunteer to submit a request **on behalf** of a beneficiary with low digital literacy (built and live).
+- Provide searchable directories (community answers catalog + businesses) with filtering, so users find the right support quickly.
+- Let admins **refer a request to a partner** from the answers catalog, and track that hand-off so the NGO can measure impact and make data-driven decisions.
+- Support the NGO's management with an **insights dashboard** (request counts over time, need categories, status breakdown, average resolution days, per-volunteer workload).
 
 ## Scope
 
 ### In Scope
-- User roles: Community Member (Beneficiary), Business Owner / NGO Representative, Volunteer, Admin. Roles enforced via Firebase Auth custom claims.
-- Smart Request Form (UC-01): submission, category + region + urgency selects, document upload, request lifecycle in 7 states.
-- Volunteer-on-behalf flow (alternate UC-01).
-- Internal request management: status transitions, assignment, audit logging on every state change.
-- Community Answers Catalog (UC-02): a catalog of community offerings distinct from the NGO directory.
-- Organizations / NGO directory.
-- Businesses Directory (UC-03): self-registration, admin approval, search and filter.
-- Internal Chat (UC-04): direct communication between beneficiary and assigned staff/volunteer.
-- Admin Approval Workflow (UC-05): pending → approved/rejected/needs-changes for businesses and answers.
-- Referrals tracking and impact dashboards (counts, needs, geography, internal-vs-external split).
-- Suggest Alternatives: simple If-Then rules when a request does not fit the association.
-- Bilingual (HE/EN) UI across every screen.
+- User roles: Beneficiary, Volunteer, Admin — enforced via Firebase Auth custom claims, where **admin is a superset** that satisfies any role check. (A legacy `businessOwner` claim exists only for user management.)
+- Smart Request Form (UC-01): a 4-step submission with draft autosave and email-verify reminder, category + region + urgency selects, document upload, and a request lifecycle in **6 states** (`pending`, `in_progress`, `awaiting_review`, `closed`, `rejected`, `referred`), plus a separate `archived` flag.
+- **Volunteer on-behalf submission (UC-01 A2) — built and live:** a volunteer submits for a low-digital-literacy beneficiary; the request records `onBehalf` + `submittedBy`, the volunteer becomes steward, and the admin detail view shows an "on behalf" badge.
+- **Suggest Alternatives (UC-01 A1) — built and live:** a simple If-Then rule (not AI) surfaces up to 3 approved answers in the same category on My Requests, via public `GET /api/suggestions?category=`.
+- Internal request management: server-validated status transitions, volunteer assignment (`assignedVolunteerId`), **refer-to-partner** (pick an answer → `referred` + archived), archive, internal notes, volunteer "mark as done", and audit logging across ~15 action types.
+- Community Answers Catalog (UC-02): a filterable catalog of community offerings.
+- Businesses Directory (UC-03): self-registration, admin approval, search and filter, detail modal with optional website. (Organizations exist only as an admin-approval entity type, not a separate public directory.)
+- Internal Chat (UC-04): realtime, participant-only, showing both participants' photo + name via short-lived signed avatar URLs (initials fallback).
+- Admin Approval Workflow (UC-05): approval queue for businesses, answers, and organizations, with an audit log.
+- **Admin Insights dashboard** (recharts): requests over time, by category, by status, average resolution days, and per-volunteer workload.
+- **Private document viewing:** request documents are never public — Storage denies all client reads; the admin and the assigned volunteer open a document only via a short-lived (~1h) server-minted signed URL. The same mechanism serves avatars.
+- **File safety:** uploads validated by MIME-type allowlist + size limit, stored in private Storage, accessed only via signed URLs to authorized roles.
+- Beneficiary ratings (opened on `closed`) with a per-volunteer rating aggregate.
+- Bilingual (HE/EN) UI with RTL across every screen; the language menu scales beyond a 2-way toggle.
 
 ### Out of Scope
 - Full AI/ML smart-routing engine (beyond simple rule-based suggestions).
+- Antivirus / malware scanning of uploads — **future work** (uploads are validated by MIME-type allowlist + size limit and kept in private Storage in the MVP).
+- A separate public organizations directory (organizations are an admin-approval entity type only).
 - Native mobile apps (iOS / Android) — web platform only.
 - Payments / donations processing.
 - Multilingual support beyond Hebrew and English.
 - Deep integrations with external government systems or third-party NGO systems.
 
 ## Target Users
-- **Community Members / Beneficiaries** — submit requests, browse community responses, view businesses, chat with staff.
-- **Business Owners (Ethiopian community businesses)** — register and manage business profile after admin approval.
-- **Partner NGOs / Organizations / Public bodies** — appear in the community responses directory and provide answers (offerings) under their profile.
-- **Volunteers / Staff** — handle assigned requests, communicate with beneficiaries via chat, may submit requests on behalf of beneficiaries.
-- **Admin** — approve profiles and answers, manage requests, manage taxonomies (categories / regions), view impact insights and audit logs.
+- **Community Members / Beneficiaries** — submit requests, browse the answers catalog, view businesses, chat with staff, and rate the outcome once a request is closed.
+- **Business Owners (Ethiopian community businesses)** — register and manage a business profile after admin approval.
+- **Partner NGOs / Organizations / Public bodies** — provide community offerings ("answers") in the catalog, and are the targets when an admin refers a request to a partner.
+- **Volunteers / Staff** — handle assigned requests, communicate with beneficiaries via chat, and may submit requests on behalf of beneficiaries.
+- **Admin** — approve profiles and answers, manage requests (assign, transition, refer, archive), manage taxonomies (categories / regions), and view the insights dashboard and audit logs.
 
 ## Tech Stack
 - **Frontend:** React 18 + Next.js (Pages Router) + Tailwind CSS in `frontend/`.
 - **Backend:** Node.js + Express + Firebase Admin SDK in `backend/`.
-- **Data / Auth / Storage:** Firebase — Firestore (DB), Firebase Auth (with custom claims for roles), Firebase Storage (uploads).
+- **Data / Auth / Storage:** Firebase — Firestore (DB), Firebase Auth (with custom claims for roles), Firebase Storage (uploads). The data model has **10 entities** (`users`, `requests`, `organizations`, `answers`, `businesses`, `chats`, `messages`, `auditLogs`, `categories`, `regions`); referrals and attachments are now **embedded on the request** rather than standalone collections.
+- **Insights:** recharts powers the admin dashboard.
+- **Security:** deny-by-default Firestore + Storage rules; trusted writes via Express (Admin SDK); client SDK read-mostly + auth-only writes; admin-only `auditLogs`; participant-only chats; owner-or-admin requests; private attachments/avatars served via short-lived signed URLs.
 - **Deploy target:** Firebase Hosting for the frontend; Cloud Run or Vercel for the Express backend (final decision in M5).
 - **Bilingual:** HE/EN switch wired across all screens.
 
@@ -67,7 +73,7 @@ The team uses **vertical slicing** — each member owns one use case end-to-end 
 
 ## Timeline
 - **Semester A (done):** UML diagrams + system requirements + 5 use case templates + first risk assessment, all on this wiki.
-- **Semester B (current):** implement the MVP — all 5 use cases live end-to-end, deployed to Firebase Hosting, end-to-end demo with the customer (NGO).
+- **Semester B (current):** the MVP is **implemented end-to-end** — all 5 use cases (UC-01..UC-05) are live and none are mocked, with admin lifecycle controls, insights, private document viewing, and bilingual HE/EN. The wiki **Test Plan is filled** (≥10 test cases). Remaining work is deployment to Firebase Hosting and the end-to-end demo with the customer (NGO).
 
 ### Hard deadlines confirmed with the professor
 - **2026-05-24** — wiki Test Plan filled with at least 10 test cases.

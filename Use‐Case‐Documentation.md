@@ -51,15 +51,15 @@
 7. System saves the request in the database with status “Pending”.
 8. System shows confirmation and notifies Admin.
 **Alternate Flow:**
-- A1: Request is not suitable for the association → system suggests alternative organizations (extend).
-- A2 (Volunteer fills on behalf — extends UC-01): a volunteer authenticates with their account, selects "submit on behalf of <beneficiary>", and completes the form for the beneficiary. The request is recorded with `submittedBy: <volunteer-uid>` and `beneficiaryId: <beneficiary-uid>`. Mitigates Risk #4 (Low Digital Literacy).
+- A1 (Suggest alternatives — implemented): after the request is submitted, the "My Requests" view surfaces up to 3 approved answers in the same category, fetched via the public `GET /api/suggestions?category=`. This is a simple If-Then rule (not AI) so the member sees relevant community responses immediately.
+- A2 (Volunteer fills on behalf — implemented, extends UC-01): a volunteer authenticates with their account, selects "submit on behalf of <beneficiary>", and completes the form for the beneficiary. The request is recorded with `onBehalf: true` and `submittedBy: <volunteer-uid>` (with `submittedByRole`); the volunteer acts as steward and the admin detail view shows an "on behalf" badge. Mitigates Risk #4 (Low Digital Literacy).
 **Exception Flows:**
 - E1: Missing/invalid required fields → system shows errors and blocks submission.
 - E2: Invalid file type/size → system rejects file and asks for a valid upload.
 - E3: Database error → system shows failure message and saves as draft if possible.
 **Postconditions:**
 - Request is stored and visible to Admin for review and assignment.
-- Request lifecycle starts in `pending` and transitions through `pending → inReview → assigned → inProgress → resolved`, with branches to `needsChanges` and `rejected`. (The full state list matches the `requests.status` enum on the class diagram.)
+- Request lifecycle starts in `pending` and transitions through `pending → in_progress → awaiting_review → closed`, with terminal branches to `rejected` and `referred` (a hand-off to a partner from the answers catalog; `referred` sets `archived = true`). `archived` is a separate boolean flag — archived requests leave the active queues but remain in statistics. (The full state list matches the `requests.status` enum on the class diagram.)
 
 ---
 
@@ -111,7 +111,7 @@
 **Actors:** Primary: Community Member<br>Secondary: Volunteer/Staff<br>Secondary: Database  
 **Preconditions:**
 - A request exists.
-- A volunteer/staff member is assigned to the request.
+- A volunteer/staff member is assigned to the request (`assignedVolunteerId` is set).
 **Basic Flow:**
 1. User opens the request.
 2. User selects “Use Internal Chat”.
@@ -144,8 +144,10 @@
 6. System publishes the profile in the public directory.
 7. System logs the action.
 **Alternate Flow:**
-- A1: Admin rejects / requests changes → system sets status “Needs Changes” and notifies the submitter.
+- A1: Admin rejects the profile → system sets the profile status to rejected and notifies the submitter.
 **Exception Flows:**
 - E1: Database update fails → system shows error and does not publish.
 **Postconditions:**
 - Approved profile becomes visible publicly.
+
+**Related admin capabilities:** Beyond profile approval, the admin governs the request lifecycle — assigning a volunteer (`assignedVolunteerId`), driving status transitions, and **referring a request to a partner** (picking an answer from the live catalog, which moves the request to `referred`). The admin (and the assigned volunteer) can **view a request's private documents**: attachments are not public — Storage denies all client reads, so a document is opened only through a short-lived (~1h) server-minted signed URL (`GET /api/requests/:id/attachments/:name`). Every governing action is written to the admin-only audit log.

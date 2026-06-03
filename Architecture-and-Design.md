@@ -27,7 +27,7 @@ In concrete terms: the Next.js UI calls the Express API over HTTP, and the Expre
 - **Community** — Answers Directory, Organizations Directory, Businesses Directory
 - **Business Registration** — free-registration form for community businesses
 - **Chat** — Chat List, Chat Window (staff ↔ beneficiary on an open case)
-- **Admin** — Admin Dashboard, Approval Queue, Request Management Board, Notifications
+- **Admin** — Admin Dashboard, Approval Queue, Request Management Board, Insights (recharts dashboard), Notifications
 - **Language Switcher** — HE / EN toggle available across the app
 
 **Logic Layer** — application services, grouped by concern
@@ -39,20 +39,18 @@ In concrete terms: the Next.js UI calls the Express API over HTTP, and the Expre
 
 **Data Layer** — stored domain entities (grouped by aggregate)
 - **Identity** — Users, Audit Logs
-- **Cases** — Requests, Referrals, Attachments
+- **Cases** — Requests (the partner `referral` and uploaded `attachments` are embedded on each request, not separate collections)
 - **Catalog** — Organizations, Answers, Businesses
 - **Messaging** — Chats, Messages
 - **Taxonomy** — Categories, Regions
 
 ### Class Diagram
 
-The data model covers the 12 entities of the platform — `users`, `requests`, `referrals`, `organizations`, `answers`, `businesses`, `chats`, `messages`, `attachments`, `auditLogs`, and the shared taxonomies `categories` and `regions` — with their attributes, operations, and associations.
+The data model covers the 10 entities of the platform — `users`, `requests`, `organizations`, `answers`, `businesses`, `chats`, `messages`, `auditLogs`, and the shared taxonomies `categories` and `regions` — with their attributes, operations, and associations. A request's `referral` (a hand-off to a partner from the live Answers catalog) and its `attachments` are **embedded on the request document**, not modelled as separate collections.
 
-<img width="1636" height="1625" alt="image" src="https://github.com/user-attachments/assets/5358d161-b918-4b92-8547-5c818ab49eed" />
+<img alt="Class diagram — 10-entity data model" src="https://raw.githubusercontent.com/wiki/jce-kehila-2026/kehila2026-Dkhefa-lhagshama/images/db-design.png" />
 
-Layout convention: hub entities (`users`, `requests`, `referrals`, `chats`) are placed in the center column, reference/catalog data (`categories`, `regions`, `organizations`, `answers`) on the left, and leaf entities (`businesses`, `attachments`, `messages`, `auditLogs`) on the right. Association lines are orthogonal to keep relationships readable.
-
-`referrals.targetId` is a typed polymorphic reference resolved through `targetType` (`internal_staff` | `external_org` | `external_business` | `answer`); it is intentionally not drawn as an association to avoid four overlapping arrows from the same class. The structural edges — `requests → referrals` and `users → referrals` (createdBy) — are drawn.
+Layout convention: hub entities (`users`, `requests`, `chats`) are placed in the center column, reference/catalog data (`categories`, `regions`, `organizations`, `answers`) on the left, and leaf entities (`businesses`, `messages`, `auditLogs`) on the right. Association lines are orthogonal to keep relationships readable.
 
 ### Recent schema additions
 

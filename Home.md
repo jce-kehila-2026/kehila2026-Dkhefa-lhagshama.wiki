@@ -4,7 +4,7 @@ Welcome to the project wiki.
 A smart community platform for the Ethiopian-Israeli community: connects beneficiaries, NGOs, volunteers, and Ethiopian-community businesses. Supports request management, community directories, internal chat, admin approvals, and impact insights.
 
 ## Project Status
-**Semester 2 — implementation phase.** Wiki and design are aligned; React + Next.js frontend is being ported from the prototype; Express backend is being scaffolded; Firebase project is set up. All 5 use cases must be live end-to-end by the end-of-semester demo.
+**Semester 2 — implementation largely complete.** All 5 use cases (UC-01..UC-05) are built and live end-to-end — none are mocked. The React + Next.js frontend, the Express + Firebase Admin SDK backend, and the Firebase project (Firestore + Auth + Storage) are all in place. Remaining work is polish, testing, and demo preparation for the end-of-semester demo.
 
 ## Quick Navigation
 * [Project Overview](Project‐Overview)
@@ -25,14 +25,16 @@ A smart community platform for the Ethiopian-Israeli community: connects benefic
 * **Bilingual:** HE / EN switch across every screen
 
 ## Key Features
-* Registration & roles (Beneficiary / Business Owner-NGO Rep / Volunteer / Admin) — Firebase Auth custom claims
-* Assistance Requests (UC-01) — smart form, document upload, 7-state lifecycle
-* Volunteer-on-behalf submission (alternate flow on UC-01)
-* Community Answers catalog + Organizations directory + Businesses directory (UC-02, UC-03)
-* Internal Chat (UC-04) — restricted to beneficiary + assigned staff
-* Admin Approval Workflow (UC-05) — profiles only public after admin approval, every action audit-logged
-* Referrals tracking — internal vs external referrals recorded per request for impact dashboards
-* Admin Dashboard — impact insights, audit log viewer, taxonomy management
+* Registration & roles (Beneficiary / Volunteer / Admin) — Firebase Auth custom claims; admin is a superset that satisfies any role check
+* Assistance Requests (UC-01) — 4-step smart form with draft autosave, document upload, email-verify reminder, and a 6-state lifecycle (`pending → in_progress → awaiting_review → closed`, plus terminal `rejected` and `referred`); `archived` is a separate boolean flag
+* Volunteer on-behalf submission (UC-01 A2) — a volunteer submits for a low-digital-literacy beneficiary; the request records `onBehalf` + `submittedBy` and shows an "on behalf" badge for admins
+* Suggest alternatives (UC-01 A1) — after submitting, My Requests surfaces up to 3 approved answers in the same category via a simple If-Then rule (not AI)
+* Community Answers catalog (UC-02) + Businesses directory (UC-03) — list/filter, business self-registration, detail modal with optional website
+* Internal Chat (UC-04) — realtime, participant-only; shows both participants' photo + name via short-lived signed avatar URLs (initials fallback)
+* Admin Approval Workflow (UC-05) — businesses, answers, and organizations only become public after admin approval; every action audit-logged
+* Lifecycle admin controls — assign volunteer, status transitions, refer-to-partner (pick an answer from the catalog → `referred`), archive, internal notes; volunteer "mark as done"; beneficiary sees statuses + referral and rates on close
+* Private document viewing — request documents are never public; Storage denies all client reads, and admins or the assigned volunteer view a document only via a short-lived (~1h) server-minted signed URL
+* Admin Insights dashboard — requests over time, by category, by status, average resolution days, and per-volunteer workload (recharts)
 
 ## Team
 
@@ -46,7 +48,7 @@ A smart community platform for the Ethiopian-Israeli community: connects benefic
 ## Getting Started
 1. Read [Project Overview](Project‐Overview) for background and scope.
 2. Review [System Requirements](System‐Requirements) for functional and non-functional requirements.
-3. Study [Architecture & Design](Architecture‐&‐Design) for the 3-tier architecture and the 12-entity data model.
+3. Study [Architecture & Design](Architecture‐&‐Design) for the 3-tier architecture and the 10-entity data model.
 4. Read [Use Case Documentation](Use‐Case‐Documentation) for the 5 use cases (UC-01..UC-05).
 5. Review [Risk Assessment](Risk‐Assessment) for the 14 documented risks and their mitigations.
 6. See the [Test Plan](Test‐Plan) for the test approach (target: ≥10 test cases by 2026-05-24).
