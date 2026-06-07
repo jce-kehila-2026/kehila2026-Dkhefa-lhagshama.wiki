@@ -264,3 +264,77 @@ These use cases cover the **Volunteer Operational Hub** (`/volunteer-hub`) and t
 - E1: Request already assigned → system reports it is no longer claimable.
 **Postconditions:**
 - The request is assigned to one volunteer; competing claims are cleared.
+
+---
+
+## Chat Collaboration Use Cases
+
+These use cases extend the internal chat (UC-04). They cover ending a case by mutual agreement, exchanging files inside the chat, and keeping the beneficiary informed by email. See the **Architecture & Design** page ("Chat collaboration: consent-close, attachments, notifications") for the data model and endpoints.
+
+## UC-11: Close a Request/Chat by Mutual Consent
+**Name:** Close a Request/Chat by Mutual Consent  
+**Brief Description:** Either the beneficiary or the assigned volunteer proposes closing the request/chat; the other party must confirm before the case is actually closed, so no side can end an open case unilaterally.  
+**Actors:** Primary: Community Member or Volunteer (either may initiate)<br>Secondary: Database  
+**Preconditions:**
+- The request is open and a volunteer is assigned to it.
+- Both parties are participants on the request's chat.
+**Basic Flow:**
+1. One party (beneficiary or assigned volunteer) opens the request/chat and selects "close".
+2. System records a pending close proposal on the request (`closeRequest = { requestedBy, requestedAt, status: pending }`) via `POST /api/requests/:id/close` (beneficiary) or `POST /api/volunteer/requests/:id/close` (volunteer).
+3. System notifies the other party that a close has been proposed.
+4. The other party opens the request and confirms the close (the same endpoint, acting as confirmation).
+5. System transitions the request to `closed`, sets `chats.active = false`, and writes the propose/confirm steps to the audit log.
+6. System shows confirmation; the beneficiary rating opens (as in the `closed` lifecycle state).
+**Alternate Flow:**
+- A1: The other party declines the proposal → system clears the pending `closeRequest` and the request stays open.
+- A2: The proposer cancels their own pending proposal before it is confirmed → system clears `closeRequest`; no state change.
+**Exception Flows:**
+- E1: A non-participant attempts to propose/confirm a close → system blocks the action.
+- E2: A party tries to confirm a close that was never proposed → system reports there is nothing to confirm.
+**Postconditions:**
+- The request is `closed` and its chat is inactive only after both parties agreed; otherwise the request remains open and the proposal is cleared.
+
+---
+
+## UC-12: Upload / Download a File in a Chat
+**Name:** Upload / Download a File in a Chat  
+**Brief Description:** Either participant (beneficiary or assigned volunteer) attaches a file to the chat, and either party can download files the other shared, through a participant-gated signed link.  
+**Actors:** Primary: Community Member and Volunteer (both can upload and download)<br>Secondary: Database / Storage  
+**Preconditions:**
+- A chat exists for the request and the user is a participant on it.
+**Basic Flow:**
+1. Participant opens the chat window and selects "attach file".
+2. Participant chooses a file and sends it (`POST /api/chats/:id/attachments`).
+3. System validates the file type (PDF / JPEG / PNG / DOCX) and size (≤ 10 MB), stores it under `chats/{chatId}/{file}` in Storage, and posts a message carrying `messages.attachment = { name, path, type, size, uploadedBy }`.
+4. The other participant sees the message with the attached file.
+5. To open it, a participant requests a download link (`GET /api/chats/:id/attachments/:name`); the system verifies the caller is a chat participant and returns a short-lived signed URL.
+6. Participant downloads the file via the signed URL.
+**Exception Flows:**
+- E1: Disallowed file type or a file larger than 10 MB → system rejects the upload (see Risk #17).
+- E2: A non-participant requests a download link → system denies access (Storage denies all direct client reads).
+- E3: Upload/storage failure → system reports the error and does not post the message.
+**Postconditions:**
+- The file is stored privately, linked to a chat message, and downloadable only by chat participants through a signed URL.
+
+---
+
+## UC-13: Notify Beneficiary by Email on Case Activity
+**Name:** Notify Beneficiary by Email on Case Activity  
+**Brief Description:** The system emails the beneficiary when their case progresses — when the assigned volunteer replies in the chat, when a volunteer is assigned/accepts the request, and when the request is closed.  
+**Actors:** Primary: System (NotificationService)<br>Secondary: Beneficiary (recipient), Email Provider (SendGrid)  
+**Preconditions:**
+- The beneficiary has an email on file.
+- A case event has occurred (volunteer reply, assignment/accept, or close).
+**Basic Flow:**
+1. A trigger event fires: an assigned volunteer posts a chat reply, a volunteer is assigned/accepts the request, or the request is closed.
+2. NotificationService composes a minimal-content notification email for the beneficiary.
+3. For a volunteer reply, the system checks the throttle (`chats.lastReplyNotifyAt`) and only sends if the last reply notification was more than ~15 minutes ago; it then updates `lastReplyNotifyAt`.
+4. If a provider is configured, the system sends the email via the SendGrid REST API; otherwise (default) it logs the message in development and sends nothing.
+5. The beneficiary receives (or, in dev, the system logs) the notification.
+**Alternate Flow:**
+- A1 (no provider configured — default): the service is environment-gated, so it falls back to logging the notification rather than sending; no PII leaves the system (see Risk #18).
+**Exception Flows:**
+- E1: Provider request fails → the case action still succeeds; the notification failure is logged and does not block the workflow.
+- E2: Repeated volunteer replies within the throttle window → only the first reply within the window triggers an email.
+**Postconditions:**
+- The beneficiary is informed of relevant case activity by email when a provider is enabled; otherwise the intended notification is logged, with reply notifications rate-limited.

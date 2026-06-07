@@ -95,6 +95,31 @@ A request moves through a small set of states governed by a **server-side transi
 
 `archived` is a separate boolean flag rather than a state, so `closed` and `referred` cases stay queryable for statistics while dropping out of the active queues. The admin may **reopen** a closed case (`closed → in_progress`) or **send back** one that is awaiting review. Uploaded documents are private: admins and the assigned volunteer view them only through a re-minted short-lived signed URL, never a public link.
 
+### Chat collaboration: consent-close, attachments, notifications
+
+The internal chat (UC-04) gained three collaboration capabilities that span the Logic and Data layers. All three are participant-gated — only the beneficiary and the assigned volunteer/staff on the case may use them — and reuse the same private-by-default storage and audit posture as request attachments.
+
+**Consent-close flow (mutual agreement).** Closing a request/chat now requires both parties to agree, so neither side can unilaterally end an open case. Either party **proposes** a close; the other party **confirms** it, and only then does the request transition to `closed` and the chat go inactive. A proposal that is not yet confirmed is held on the request as `requests.closeRequest` (`{ requestedBy, requestedAt, status }` — pending until the counterpart confirms or declines). The two endpoints are:
+- `POST /api/requests/:id/close` — the beneficiary proposes or confirms a close on their own request.
+- `POST /api/volunteer/requests/:id/close` — the assigned volunteer proposes or confirms a close.
+
+When the second party confirms, the request moves to `closed` and `chats.active` is set to `false`. Every propose/confirm step is written to the audit log.
+
+**Chat file attachments (both parties).** Either participant can upload a file into the chat and download files the other party shared. Files are stored under `chats/{chatId}/{file}` in Firebase Storage, which — like request attachments — **denies all client reads**; a file is opened only through a short-lived server-minted **signed URL**, and the download route verifies the caller is a participant on that chat before minting it. The attachment metadata rides on the message document as `messages.attachment` (`{ name, path, type, size, uploadedBy }`). The endpoints are:
+- `POST /api/chats/:id/attachments` — upload a file into the chat (participant-gated; MIME-allowlisted and size-capped — see Risk #17).
+- `GET /api/chats/:id/attachments/:name` — fetch a participant-gated signed download URL for a chat file.
+
+**Email notification service.** A `NotificationService` keeps the beneficiary informed by email when the case moves. It is implemented over the **SendGrid REST API** and is **environment-gated**: if no provider credentials are configured (the default), it falls back to **logging the message in development** rather than sending — so no PII leaves the system unless a provider is explicitly enabled (see Risk #18). It triggers on:
+- a **volunteer reply** in the chat — **throttled** (at most one reply notification roughly every 15 minutes, tracked via `chats.lastReplyNotifyAt`) so a burst of messages does not flood the beneficiary;
+- a volunteer being **assigned/accepting** the request;
+- the request being **closed**.
+
+**New fields introduced by these features:**
+- `requests.closeRequest` — the pending mutual-close proposal (`{ requestedBy, requestedAt, status }`).
+- `chats.active` — whether the chat is still open (set `false` once a request is closed).
+- `chats.lastReplyNotifyAt` — timestamp used to throttle volunteer-reply email notifications.
+- `messages.attachment` — embedded file metadata for a message-borne chat attachment (`{ name, path, type, size, uploadedBy }`).
+
 ## Volunteer Operational Hub
 
 The **Volunteer Operational Hub** (`/volunteer-hub`) is a self-service work area for volunteers, gated to the `volunteer` and `admin` roles. It is backed by a dedicated `/api/volunteer/*` route group and gives a volunteer everything needed to pick up and run their own cases without going through an admin for routine actions.
