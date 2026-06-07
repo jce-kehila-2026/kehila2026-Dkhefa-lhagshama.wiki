@@ -28,14 +28,16 @@ In concrete terms: the Next.js UI calls the Express API over HTTP, and the Expre
 - **Business Registration** — free-registration form for community businesses
 - **Chat** — Chat List, Chat Window (staff ↔ beneficiary on an open case)
 - **Admin** — Admin Dashboard, Approval Queue, Request Management Board, Insights (recharts dashboard), Notifications
+- **Volunteer Operational Hub** — `/volunteer-hub`: a volunteer-facing work area (gated to `volunteer`/`admin`) with a dashboard, the available request pool (priority-sorted), the volunteer's own assigned requests, and personal insights. See **Volunteer Operational Hub** below.
 - **Language Switcher** — HE / EN toggle available across the app
 
 **Logic Layer** — application services, grouped by concern
 - **Identity** — AuthService, ValidationService
 - **Requests** — RequestService, ReferralService, ApprovalWorkflowService
+- **Volunteer Operations** — VolunteerHubService (pool browse, claim, edit urgency/deadline, mark done, self-drop with report), backing the `/api/volunteer/*` routes
 - **Directory** — DirectoryService, BusinessRegistrationService
 - **Messaging** — ChatService, NotificationService
-- **Cross-cutting** — AuditLogService, InsightsService
+- **Cross-cutting** — AuditLogService, InsightsService (now including age insights — average request age KPI and an age-distribution histogram)
 
 **Data Layer** — stored domain entities (grouped by aggregate)
 - **Identity** — Users, Audit Logs
@@ -60,6 +62,24 @@ Three attribute additions extend the model beyond the base entities; all are def
 - **`businesses.website`** — an optional external website for a community business, surfaced in the directory's detail view.
 - **`requests`** — the case lifecycle is now explicit: a refined `status` enum, an `archived` flag, a structured `attachments` array (`{ name, path, type, size, uploadedBy }`), and an embedded `referral` (`{ answerId, partnerName, note, referredAt, referredBy }`) that records a hand-off to a partner organisation.
 
+### Schema additions for volunteer operations
+
+The volunteer hub adds operational fields to the `requests` and `users` entities. These are additive — they do not change the existing lifecycle, they describe how a request moves between the **pool** and a volunteer's **assigned** list.
+
+- **`requests`** gains:
+  - `origin` — where the request came from (e.g. `beneficiary` vs `admin`).
+  - `requestType` — distinguishes a normal assistance request from an admin-authored **task request**.
+  - `title` — a short human-readable label, used in the pool and assigned lists.
+  - `poolStatus` — whether the request is currently in the available pool or claimed/assigned.
+  - `hasClaims` / `claims[]` — whether volunteers have claimed the request, and the list of claimants (`{ volunteerId, note, claimedAt }`) for the admin to review.
+  - `wasPreviouslyTaken` — set when a request returns to the pool after a self-drop, so it can be flagged "previously taken".
+  - `dropReports[]` — the history of self-drop reports (`{ volunteerId, outcome: done|reached|stuck, note, droppedAt }`).
+  - `attachments[].volunteerVisible` — a **per-file** flag that controls whether a given attachment is exposed to volunteers (default private on admin task requests). See Risk #15.
+- **`users`** gains:
+  - `workStatus` — the volunteer's self-declared availability (`free` / `working` / `unavailable`).
+  - `approvedCategories[]` — request categories the volunteer is approved (by an admin) to take. This is **informational** — it does not itself enforce access.
+  - `requestedCategories[]` — categories the volunteer has asked to be approved for, pending admin review.
+
 ### Request Lifecycle
 
 A request moves through a small set of states governed by a **server-side transition map** — illegal moves are rejected by the API. Every transition is timestamped as a `requestEvents` record, which is what powers the admin Insights dashboard (volume over time, average resolution time, per-volunteer workload).
@@ -74,3 +94,50 @@ A request moves through a small set of states governed by a **server-side transi
 | `rejected` | Cannot be handled | admin |
 
 `archived` is a separate boolean flag rather than a state, so `closed` and `referred` cases stay queryable for statistics while dropping out of the active queues. The admin may **reopen** a closed case (`closed → in_progress`) or **send back** one that is awaiting review. Uploaded documents are private: admins and the assigned volunteer view them only through a re-minted short-lived signed URL, never a public link.
+
+## Volunteer Operational Hub
+
+The **Volunteer Operational Hub** (`/volunteer-hub`) is a self-service work area for volunteers, gated to the `volunteer` and `admin` roles. It is backed by a dedicated `/api/volunteer/*` route group and gives a volunteer everything needed to pick up and run their own cases without going through an admin for routine actions.
+
+**Frontend area** — four views inside `/volunteer-hub`:
+- **Dashboard** — at-a-glance summary of the volunteer's workload and the pool.
+- **Available pool** — open requests a volunteer can claim, **priority-sorted** (see below).
+- **My assigned requests** — the requests currently assigned to this volunteer.
+- **Insights** — the volunteer's own activity metrics.
+
+**API** — `/api/volunteer/*`:
+- `GET /api/volunteer/me` — the volunteer's own profile, including `workStatus` and category permissions.
+- `GET /api/volunteer/assigned` — requests assigned to the calling volunteer.
+- `GET /api/volunteer/pool` — the available request pool, priority-sorted.
+- `POST /api/volunteer/pool/:id/claim` — claim a pooled request with a note (records a `claims[]` entry; the admin later approves one claimant).
+- `PATCH /api/volunteer/requests/:id` — edit `urgency` / `deadline` on an assigned request (takes effect immediately and is written to the audit log).
+- `POST /api/volunteer/requests/:id/drop` — self-drop an assigned request with a report (`done` / `reached` / `stuck`); the request returns to the pool flagged `wasPreviouslyTaken`.
+- `GET /api/volunteer/insights` — the volunteer's own metrics.
+
+**Volunteer self-service capabilities:**
+- Set their own `workStatus` (`free` / `working` / `unavailable`).
+- Request approval for one or more request categories (`requestedCategories[]`); an admin approves into `approvedCategories[]`. This permission is **informational** — it surfaces fit, it does not gate the API.
+- Claim an available request with a note.
+- Edit urgency/deadline on an assigned request (immediate, logged).
+- Mark an assigned request done.
+- Self-drop a request with a report; the request returns to the pool.
+
+### Admin task requests and claim flow
+
+The admin operations sit on top of the same request model:
+- **Operational dashboard** — KPIs plus "needs-attention" queues (e.g. requests with pending claims, pending category requests).
+- **Create task requests** — `POST /api/admin/requests/task` creates an admin-authored request (`origin: admin`, `requestType: task`), badged "from admin" in the UI. Each attached file carries its own `volunteerVisible` flag; task attachments default to **private** and are only exposed to volunteers when explicitly marked visible (uploads accept a `?volunteerVisible=` query param; the server projects out non-visible files for volunteer-facing responses).
+- **Multi-claimant review + assign** — when several volunteers have claimed the same request, the admin reviews the `claims[]` list and assigns one. Assigning **clears the other claims** and moves the request out of the pool.
+- **Admin account guards** — an admin cannot demote or disable another admin account, nor their own account (enforced on the user demote/disable routes).
+- **Age insights** — admin insights add an `ageStats` block: an average-request-age KPI plus an age-distribution histogram. Admin stats also expose `requestsWithClaims` and `pendingCategoryRequests` counters for the needs-attention queues.
+
+### Request prioritization
+
+The available pool is ordered by a fixed priority rule, applied in memory after the query:
+1. **Urgency** (most urgent first),
+2. then **deadline** (soonest first),
+3. then **previously-taken** requests (those returned to the pool via a self-drop are surfaced so they are not orphaned).
+
+### Querying and indexing note
+
+The volunteer pool, the volunteer's assigned list, and the admin request lists all use **single-field Firestore queries followed by in-memory sorting/filtering** — they intentionally do **not** introduce any new composite indexes. Prioritization (urgency → deadline → previously-taken) and the various needs-attention filters are computed in application code on the fetched set. This keeps the index footprint flat at current NGO data volumes; the trade-off (and when to revisit it with composite indexes + pagination) is captured in Risk #16.

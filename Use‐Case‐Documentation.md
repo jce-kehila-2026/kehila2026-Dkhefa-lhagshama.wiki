@@ -151,3 +151,116 @@
 - Approved profile becomes visible publicly.
 
 **Related admin capabilities:** Beyond profile approval, the admin governs the request lifecycle — assigning a volunteer (`assignedVolunteerId`), driving status transitions, and **referring a request to a partner** (picking an answer from the live catalog, which moves the request to `referred`). The admin (and the assigned volunteer) can **view a request's private documents**: attachments are not public — Storage denies all client reads, so a document is opened only through a short-lived (~1h) server-minted signed URL (`GET /api/requests/:id/attachments/:name`). Every governing action is written to the admin-only audit log.
+
+---
+
+## Volunteer Operational Use Cases
+
+These use cases cover the **Volunteer Operational Hub** (`/volunteer-hub`) and the admin operations that govern it. They extend the request lifecycle defined in UC-01 / UC-05 — a request now also moves between the **available pool** and a volunteer's **assigned** list.
+
+## UC-06: Browse Pool and Claim a Request
+**Name:** Browse Pool and Claim a Request  
+**Brief Description:** A volunteer browses the available request pool and claims a request they want to handle. The admin later approves one claimant from the claim list (UC-10).  
+**Actors:** Primary: Volunteer<br>Secondary: Admin (approves the claim), Database  
+**Preconditions:**
+- Volunteer is logged in (role `volunteer` or `admin`).
+- One or more requests are in the available pool (`poolStatus` = available).
+**Basic Flow:**
+1. Volunteer opens the Volunteer Operational Hub and selects "Available pool".
+2. System displays the pool, **priority-sorted** (urgency → deadline → previously-taken) via `GET /api/volunteer/pool`.
+3. Volunteer opens a request to review its details.
+4. Volunteer claims the request and adds a short note (`POST /api/volunteer/pool/:id/claim`).
+5. System records a `claims[]` entry (`{ volunteerId, note, claimedAt }`) and sets `hasClaims = true`.
+6. System shows confirmation; the request stays in the pool until an admin assigns it (UC-10).
+**Alternate Flow:**
+- A1: A request flagged `wasPreviouslyTaken` (returned to the pool by a self-drop, UC-08) appears in the pool with a "previously taken" indicator so it is not orphaned.
+**Exception Flows:**
+- E1: Request already assigned/removed from the pool → system reports it is no longer available.
+- E2: Volunteer has already claimed this request → system blocks a duplicate claim.
+**Postconditions:**
+- The volunteer's claim is recorded for admin review; the request remains in the pool.
+
+---
+
+## UC-07: Edit Urgency / Deadline on an Assigned Request
+**Name:** Edit Urgency / Deadline on an Assigned Request  
+**Brief Description:** A volunteer adjusts the urgency or deadline of a request assigned to them as the situation changes. The change takes effect immediately and is logged.  
+**Actors:** Primary: Volunteer<br>Secondary: Database  
+**Preconditions:**
+- Volunteer is logged in.
+- The request is assigned to this volunteer (appears in `GET /api/volunteer/assigned`).
+**Basic Flow:**
+1. Volunteer opens "My assigned requests" in the hub.
+2. Volunteer opens an assigned request and edits `urgency` and/or `deadline`.
+3. Volunteer saves (`PATCH /api/volunteer/requests/:id`).
+4. System applies the change immediately and writes an audit-log entry.
+5. System reflects the new urgency/deadline (which also affects pool prioritization if the request later returns to the pool).
+**Exception Flows:**
+- E1: Volunteer is not the assignee → system blocks the edit.
+- E2: Invalid value (e.g. past deadline) → system shows an error and does not save.
+**Postconditions:**
+- The request's urgency/deadline are updated and the change is recorded in the audit log.
+
+---
+
+## UC-08: Self-Drop a Stuck Request with a Report
+**Name:** Self-Drop a Stuck Request with a Report  
+**Brief Description:** A volunteer who cannot continue with an assigned request drops it with a report describing the outcome; the request returns to the pool flagged "previously taken".  
+**Actors:** Primary: Volunteer<br>Secondary: Database  
+**Preconditions:**
+- Volunteer is logged in.
+- The request is assigned to this volunteer.
+**Basic Flow:**
+1. Volunteer opens an assigned request and selects "drop".
+2. Volunteer writes a report and picks an outcome: `done`, `reached`, or `stuck` (`POST /api/volunteer/requests/:id/drop`).
+3. System appends a `dropReports[]` entry (`{ volunteerId, outcome, note, droppedAt }`).
+4. System returns the request to the available pool, sets `wasPreviouslyTaken = true`, and clears the assignment.
+5. System shows confirmation; the request reappears in the pool (UC-06) with a "previously taken" flag.
+**Exception Flows:**
+- E1: Volunteer is not the assignee → system blocks the drop.
+- E2: Missing report/outcome → system blocks submission.
+**Postconditions:**
+- The request is back in the pool, flagged as previously taken, with the drop report retained for admin visibility.
+
+---
+
+## UC-09: Admin Creates a Task Request (Per-File Privacy)
+**Name:** Admin Creates a Task Request  
+**Brief Description:** An admin authors an operational task request for volunteers to pick up, controlling per-file whether attachments are visible to volunteers.  
+**Actors:** Primary: Admin<br>Secondary: Volunteer (will claim it), Database  
+**Preconditions:**
+- Admin is logged in.
+**Basic Flow:**
+1. Admin opens the operational dashboard and selects "create task request".
+2. Admin fills the task details (title, category, urgency, deadline).
+3. Admin attaches files; for each file the admin sets `volunteerVisible` (uploads use `?volunteerVisible=`). Task attachments default to **private**.
+4. Admin submits (`POST /api/admin/requests/task`).
+5. System creates the request with `origin = admin`, `requestType = task`, badged "from admin".
+6. System places the task in the available pool for volunteers to claim (UC-06); only files marked `volunteerVisible` are projected into volunteer-facing responses.
+**Exception Flows:**
+- E1: Missing required fields → system blocks creation.
+- E2: Invalid file type/size → system rejects the file.
+**Postconditions:**
+- An admin-authored task request is available in the pool, with private files withheld from volunteers by default. (See Risk #15.)
+
+---
+
+## UC-10: Admin Reviews Multiple Claimants and Assigns
+**Name:** Admin Reviews Multiple Claimants and Assigns  
+**Brief Description:** When several volunteers have claimed the same request, the admin reviews the claim list and assigns one volunteer.  
+**Actors:** Primary: Admin<br>Secondary: Database  
+**Preconditions:**
+- Admin is logged in.
+- A request has one or more claims (`hasClaims = true`, surfaced in the admin "needs-attention" queue / `requestsWithClaims`).
+**Basic Flow:**
+1. Admin opens the request from the operational dashboard.
+2. System displays the `claims[]` list with each claimant and their note.
+3. Admin selects one volunteer to assign.
+4. System assigns the request to that volunteer, **clears the other claims**, and removes it from the pool.
+5. System logs the assignment to the admin audit log.
+**Alternate Flow:**
+- A1: Admin reviews and approves a volunteer's category request (`requestedCategories[]` → `approvedCategories[]`), an informational permission (see Architecture).
+**Exception Flows:**
+- E1: Request already assigned → system reports it is no longer claimable.
+**Postconditions:**
+- The request is assigned to one volunteer; competing claims are cleared.
