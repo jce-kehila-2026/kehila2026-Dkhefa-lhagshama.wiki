@@ -18,49 +18,54 @@ The three tiers are connected by vertical dependency arrows on the diagram: the 
 
 In concrete terms: the Next.js UI calls the Express API over HTTP, and the Express service reads/writes Firebase via the Firebase Admin SDK.
 
+**Frontend structure & styling.** The UI is a Next.js **Pages Router** app under `frontend/src/pages`. Styling is **hybrid CSS Modules**: each component carries a co-located `*.module.css` for its own styles, on top of a shared global layer (design tokens, base/reset, utilities, and grouped primitives). Right-to-left support is handled with CSS logical properties so the same modules serve both Hebrew and English.
+
 <img width="1887" height="735" alt="image" src="https://github.com/user-attachments/assets/8061c60a-b0e9-49dc-b775-9159c6138f3a" />
 
 **Presentation Layer** — user-facing screens, grouped by section
 - **Home Screen** — landing page with live impact numbers and the two primary calls to action (request help from Push for Fulfillment / find community answers)
 - **Auth** — Login, Register
 - **Requests** — Smart Request Form, My Requests, Request Detail
-- **Community** — Answers Directory, Organizations Directory, Businesses Directory
+- **Community** — Answers Directory (partner organizations are listed here as answers), Businesses Directory
 - **Business Registration** — free-registration form for community businesses
 - **Chat** — Chat List, Chat Window (staff ↔ beneficiary on an open case)
-- **Admin** — Admin Dashboard, Approval Queue, Request Management Board, Insights (recharts dashboard), Notifications
-- **Volunteer Operational Hub** — `/volunteer-hub`: a volunteer-facing work area (gated to `volunteer`/`admin`) with a dashboard, the available request pool (priority-sorted), the volunteer's own assigned requests, and personal insights. See **Volunteer Operational Hub** below.
+- **Admin** — Admin Dashboard, Approval Queue, Request Management Board (+ request detail), Volunteers (+ volunteer profile), Users (roles/permissions), Chats oversight, Directory CRUD, Categories taxonomy, Insights (recharts dashboard)
+- **Volunteer Operational Hub** — `/volunteer-hub`: a volunteer-facing work area (gated to `volunteer`/`admin`) with a dashboard, the available request pool (priority-sorted), the volunteer's own assigned requests, a calendar of availability and deadlines, and personal insights. See **Volunteer Operational Hub** below.
 - **Language Switcher** — HE / EN toggle available across the app
 
 **Logic Layer** — application services, grouped by concern
 - **Identity** — AuthService, ValidationService
 - **Requests** — RequestService, ReferralService, ApprovalWorkflowService
+- **Matching** — VolunteerMatchingEngine (`backend/src/lib/matchVolunteers.ts`): a transparent, rule-based scorer that ranks volunteers for a request and exposes its reasoning. See **Volunteer matching engine** below.
 - **Volunteer Operations** — VolunteerHubService (pool browse, claim, edit urgency/deadline, mark done, self-drop with report), backing the `/api/volunteer/*` routes
 - **Directory** — DirectoryService, BusinessRegistrationService
 - **Messaging** — ChatService, NotificationService
 - **Cross-cutting** — AuditLogService, InsightsService (now including age insights — average request age KPI and an age-distribution histogram)
 
-**Data Layer** — stored domain entities (grouped by aggregate)
-- **Identity** — Users, Audit Logs
-- **Cases** — Requests (the partner `referral` and uploaded `attachments` are embedded on each request, not separate collections)
-- **Catalog** — Organizations, Answers, Businesses
-- **Messaging** — Chats, Messages
-- **Taxonomy** — Categories, Regions
+**Data Layer** — stored domain entities (the 13 Firestore collections, grouped by aggregate)
+- **Identity** — `users`, `volunteers`, `volunteerApplications`, `auditLogs`
+- **Cases** — `requests`, `requestEvents` (per-transition history), `ratings` (the partner `referral` and uploaded `attachments` are embedded on each request, not separate collections)
+- **Catalog** — `answers` (partner organizations are modeled here; there is **no** separate `organizations` collection), `businesses`
+- **Messaging** — `chats`, `messages`
+- **Taxonomy / counters** — `categories` (admin-managed); `counters` (server-side sequence backing the friendly `REQ-####` request IDs). `regions` is a **static taxonomy / select list**, not a Firestore collection.
 
 ### Class Diagram
 
-The data model covers the 10 entities of the platform — `users`, `requests`, `organizations`, `answers`, `businesses`, `chats`, `messages`, `auditLogs`, and the shared taxonomies `categories` and `regions` — with their attributes, operations, and associations. A request's `referral` (a hand-off to a partner from the live Answers catalog) and its `attachments` are **embedded on the request document**, not modelled as separate collections.
+The data model covers the **13 Firestore collections** of the platform — `users`, `volunteers`, `volunteerApplications`, `requests`, `requestEvents`, `ratings`, `answers`, `businesses`, `chats`, `messages`, `auditLogs`, `categories`, and `counters` — with their attributes, operations, and associations. Partner organizations are modeled as `answers` (there is no separate `organizations` collection), and `regions` is a **static taxonomy / select list**, not a collection. A request's `referral` (a hand-off to a partner from the live Answers catalog) and its `attachments` are **embedded on the request document**, not modeled as separate collections.
 
-<img alt="Class diagram — 10-entity data model" src="https://raw.githubusercontent.com/wiki/jce-kehila-2026/kehila2026-Dkhefa-lhagshama/images/db-design.png" />
+<img alt="Class diagram — Firestore data model" src="https://raw.githubusercontent.com/wiki/jce-kehila-2026/kehila2026-Dkhefa-lhagshama/images/db-design.png" />
 
-Layout convention: hub entities (`users`, `requests`, `chats`) are placed in the center column, reference/catalog data (`categories`, `regions`, `organizations`, `answers`) on the left, and leaf entities (`businesses`, `messages`, `auditLogs`) on the right. Association lines are orthogonal to keep relationships readable.
+> Note: the diagram image above still depicts the earlier entity set and should be re-exported from `db-design.drawio` to match the corrected 13-collection model described here.
+
+Layout convention: hub entities (`users`, `requests`, `chats`) are placed in the center column, reference/catalog data (`categories`, `answers`) on the left, and leaf entities (`businesses`, `messages`, `auditLogs`) on the right. Association lines are orthogonal to keep relationships readable.
 
 ### Recent schema additions
 
-Three attribute additions extend the model beyond the base entities; all are defined in `generate_mdj.py` and reflected in the regenerated `db-design.mdj`:
+Three attribute additions extend the model beyond the base entities; the schema is documented in `db-design.drawio` (hand-edited in app.diagrams.net — the source of truth, re-exported to the wiki image):
 
 - **`users.photoURL`** — an optional profile photo, stored as a Firebase Storage path and served to chat participants through a short-lived signed URL, so a beneficiary sees the name and face of the volunteer handling their case.
 - **`businesses.website`** — an optional external website for a community business, surfaced in the directory's detail view.
-- **`requests`** — the case lifecycle is now explicit: a refined `status` enum, an `archived` flag, a structured `attachments` array (`{ name, path, type, size, uploadedBy }`), and an embedded `referral` (`{ answerId, partnerName, note, referredAt, referredBy }`) that records a hand-off to a partner organisation.
+- **`requests`** — the case lifecycle is now explicit: a refined `status` enum, an `archived` flag, a structured `attachments` array (`{ name, path, type, size, uploadedBy }`), and an embedded `referral` (`{ answerId, partnerName, note, referredAt, referredBy }`) that records a hand-off to a partner organization.
 
 ### Schema additions for volunteer operations
 
@@ -90,7 +95,7 @@ A request moves through a small set of states governed by a **server-side transi
 | `in_progress` | Assigned to a volunteer / handler | admin |
 | `awaiting_review` | Volunteer marked the case done | assigned volunteer |
 | `closed` | Admin confirmed resolution (beneficiary rating opens) | admin |
-| `referred` | Handed off to a partner organisation from the Answers catalog | admin |
+| `referred` | Handed off to a partner organization from the Answers catalog | admin |
 | `rejected` | Cannot be handled | admin |
 
 `archived` is a separate boolean flag rather than a state, so `closed` and `referred` cases stay queryable for statistics while dropping out of the active queues. The admin may **reopen** a closed case (`closed → in_progress`) or **send back** one that is awaiting review. Uploaded documents are private: admins and the assigned volunteer view them only through a re-minted short-lived signed URL, never a public link.
@@ -124,10 +129,11 @@ When the second party confirms, the request moves to `closed` and `chats.active`
 
 The **Volunteer Operational Hub** (`/volunteer-hub`) is a self-service work area for volunteers, gated to the `volunteer` and `admin` roles. It is backed by a dedicated `/api/volunteer/*` route group and gives a volunteer everything needed to pick up and run their own cases without going through an admin for routine actions.
 
-**Frontend area** — four views inside `/volunteer-hub`:
+**Frontend area** — five views inside `/volunteer-hub`:
 - **Dashboard** — at-a-glance summary of the volunteer's workload and the pool.
 - **Available pool** — open requests a volunteer can claim, **priority-sorted** (see below).
 - **My assigned requests** — the requests currently assigned to this volunteer.
+- **Calendar** — recurring weekly availability windows plus request deadlines on an RTL-safe month grid.
 - **Insights** — the volunteer's own activity metrics.
 
 **API** — `/api/volunteer/*`:
@@ -156,6 +162,16 @@ The admin operations sit on top of the same request model:
 - **Admin account guards** — an admin cannot demote or disable another admin account, nor their own account (enforced on the user demote/disable routes).
 - **Age insights** — admin insights add an `ageStats` block: an average-request-age KPI plus an age-distribution histogram. Admin stats also expose `requestsWithClaims` and `pendingCategoryRequests` counters for the needs-attention queues.
 
+### Volunteer matching engine
+
+When an admin assigns a request, the platform does not use opaque AI routing (a documented scope-creep risk). Instead it offers a **transparent, rule-based matcher** that ranks the available volunteers and *explains every score*, leaving the final choice to the admin.
+
+- **Where it lives:** `backend/src/lib/matchVolunteers.ts`, surfaced through `GET /api/admin/requests/:id/candidates`, which returns the ranked candidate list consumed by the candidate cards in the admin request-detail screen.
+- **Scoring inputs:** each volunteer is scored against the request on **category fit** (does the request's category appear in the volunteer's `approvedCategories`), **current workload** (how many requests they already hold, and their self-declared `workStatus`), **availability** (their `availabilityWindows` checked against the request's day/deadline — see the volunteer calendar), and **language match** between the volunteer and the request's `preferredLanguage` (`he` / `am` / `en`).
+- **Reason chips:** every candidate carries human-readable **reason chips** (for example "category match", "available today", "speaks Amharic", "light workload") so the admin can see *why* a volunteer ranked where they did. The matcher ranks and advises; it never auto-assigns.
+
+`preferredLanguage` is a request field captured at intake specifically to feed this language-match dimension and to route the case to a volunteer the beneficiary can communicate with comfortably.
+
 ### Request prioritization
 
 The available pool is ordered by a fixed priority rule, applied in memory after the query:
@@ -165,4 +181,15 @@ The available pool is ordered by a fixed priority rule, applied in memory after 
 
 ### Querying and indexing note
 
-The volunteer pool, the volunteer's assigned list, and the admin request lists all use **single-field Firestore queries followed by in-memory sorting/filtering** — they intentionally do **not** introduce any new composite indexes. Prioritization (urgency → deadline → previously-taken) and the various needs-attention filters are computed in application code on the fetched set. This keeps the index footprint flat at current NGO data volumes; the trade-off (and when to revisit it with composite indexes + pagination) is captured in Risk #16.
+The volunteer pool, the volunteer's assigned list, and the admin request lists all use **single-field Firestore queries followed by in-memory sorting/filtering**: prioritization (urgency → deadline → previously-taken) and the various needs-attention filters are computed in application code on the fetched set, so these *specific* lists need no composite index of their own. The project does, however, ship composite indexes for other queries — `firestore.indexes.json` defines several (for example `requests` on status/category/urgency + createdAt, `requests` on status + assignedVolunteerId, and `messages` on chatId + timestamp DESC for chat pagination), and they are deployed with `firebase deploy --only firestore:indexes`. The trade-off for the in-memory approach (and when to revisit it with composite indexes + pagination) at larger data volumes is captured in Risk #16.
+
+## Deployment topology
+
+The platform is **deployed and live** on a single Firebase project, `push-for-fulfillment-staging`. It is reachable at **https://push-for-fulfillment-staging.web.app**.
+
+- **Front end** — the Next.js app is served from Firebase **Hosting** (framework-aware Next.js build).
+- **Back end** — the Express API runs as a **Cloud Functions 2nd-gen** function named `api` (Node.js 22 runtime, region `us-east1`).
+- **Routing** — Hosting rewrites **`/api/**` → the `api` function**, so the browser calls the back end on the *same origin* as the front end. There is therefore **no CORS** layer to configure, and there is **no separate API host** to publish.
+- **Managed services** — Firestore (database), Firebase Auth (identity and the role custom claims), and Firebase Storage (private uploads) are all in the same project.
+
+This single-origin topology means the deployed app is one URL for users and operators alike. The step-by-step build/deploy commands, the human-only `firestore:indexes` / `firestore:rules` deploy steps, and local-run instructions are documented in the [Client Handover & Installation Guide](Client-Handover-and-Installation-Guide).

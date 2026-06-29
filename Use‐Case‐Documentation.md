@@ -2,7 +2,7 @@
 
 \- Community Member (Beneficiary)
 
-\- Business Owner / NGO Representative
+\- Business Owner
 
 \- Volunteer
 
@@ -10,28 +10,15 @@
 
 \- Database (Secondary Actor)
 
+> The platform implements four roles as Firebase Auth custom claims: Beneficiary, Volunteer, Business Owner, and Admin (a superset). Any signed-in user may submit a business for approval, so the Business Owner capability is open to all authenticated members.
+
 ## Use-Case UML
 
 <img width="1884" height="1239" alt="usecase" src="https://github.com/user-attachments/assets/a19c6bfc-251b-41a2-9eff-46163f1643ca" />
 
+> Note: `usecase.png` predates the operational, chat, and notification use cases. It should be re-exported to reflect UC-06 through UC-13 and the full actor set (Beneficiary, Volunteer, Business Owner, Admin, plus the System/NotificationService and Database secondary actors).
+
 # Use-Case Templates
-
-## Global Use Case: ......
-
-**Name:**
-**Brief Description:**
-
-**Actors:**
-**Preconditions:**
----
-
-**Basic Flow:**
-
-
-
-**Exception Flows:**
-
-**Postconditions:**
 
 ## User Use cases:
 ## UC-01: Submit Assistance Request
@@ -128,27 +115,27 @@
 
 ---
 
-## UC-05: Approve Profile (Business/NGO)
-**Name:** Approve Profile (Business/NGO)  
-**Brief Description:** Admin reviews submitted business/NGO profiles and approves them before they appear publicly.  
-**Actors:** Primary: Admin<br>Secondary: Database  
+## UC-05: Approve Directory Entry (Business / Answer)
+**Name:** Approve Directory Entry (Business / Answer)  
+**Brief Description:** Admin reviews submitted directory entries and approves them before they appear publicly. There are two approvable entity types: a **Business** (a community-owned business in the `businesses` collection) and an **Answer** (a partner organization, initiative, or public body in the `answers` collection). Partner organizations are modeled as answers; there is no separate organizations collection.  
+**Actors:** Primary: Admin<br>Secondary: Business Owner / submitter, Database  
 **Preconditions:**
 - Admin is logged in.
-- A profile exists with status “Pending”.
+- A business or answer entry exists with status “Pending”.
 **Basic Flow:**
-1. Admin opens pending profiles list.
-2. Admin selects a profile.
-3. Admin reviews profile details.
-4. Admin approves the profile.
-5. System updates profile status to “Approved” in the database.
-6. System publishes the profile in the public directory.
-7. System logs the action.
+1. Admin opens the approval queue (pending businesses and answers).
+2. Admin selects a pending entry.
+3. Admin reviews the entry's details.
+4. Admin approves the entry.
+5. System updates the entry's status to “Approved” in the database (`businesses` or `answers`).
+6. System publishes the entry in the corresponding public directory (Businesses Directory or Community Responses).
+7. System logs the action to the admin audit log.
 **Alternate Flow:**
-- A1: Admin rejects the profile → system sets the profile status to rejected and notifies the submitter.
+- A1: Admin rejects the entry → system sets its status to rejected and notifies the submitter.
 **Exception Flows:**
 - E1: Database update fails → system shows error and does not publish.
 **Postconditions:**
-- Approved profile becomes visible publicly.
+- The approved business or answer becomes visible publicly in its directory.
 
 **Related admin capabilities:** Beyond profile approval, the admin governs the request lifecycle — assigning a volunteer (`assignedVolunteerId`), driving status transitions, and **referring a request to a partner** (picking an answer from the live catalog, which moves the request to `referred`). The admin (and the assigned volunteer) can **view a request's private documents**: attachments are not public — Storage denies all client reads, so a document is opened only through a short-lived (~1h) server-minted signed URL (`GET /api/requests/:id/attachments/:name`). Every governing action is written to the admin-only audit log.
 
@@ -259,7 +246,8 @@ These use cases cover the **Volunteer Operational Hub** (`/volunteer-hub`) and t
 4. System assigns the request to that volunteer, **clears the other claims**, and removes it from the pool.
 5. System logs the assignment to the admin audit log.
 **Alternate Flow:**
-- A1: Admin reviews and approves a volunteer's category request (`requestedCategories[]` → `approvedCategories[]`), an informational permission (see Architecture).
+- A1 (Matcher-assisted assignment — implemented): instead of (or alongside) reviewing self-claimants, the admin opens a ranked list of suggested volunteers via `GET /api/admin/requests/:id/candidates`. A transparent, rule-based matcher (`backend/src/lib/matchVolunteers.ts`) scores volunteers by category fit, current workload, day-aware availability, and language, and each candidate card shows **reason chips** explaining why they ranked where they did. This is an explainable If-Then ranking, not AI. The admin assigns directly from this ranking, after which the flow continues as in step 4.
+- A2: Admin reviews and approves a volunteer's category request (`requestedCategories[]` → `approvedCategories[]`), an informational permission (see Architecture).
 **Exception Flows:**
 - E1: Request already assigned → system reports it is no longer claimable.
 **Postconditions:**

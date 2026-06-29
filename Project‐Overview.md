@@ -20,15 +20,19 @@ Today, the organization needs **one digital community platform** that centralize
 ## Scope
 
 ### In Scope
-- User roles: Beneficiary, Volunteer, Admin — enforced via Firebase Auth custom claims, where **admin is a superset** that satisfies any role check. (A legacy `businessOwner` claim exists only for user management.)
+- User roles: **Beneficiary, Volunteer, Business owner, and Admin** — enforced via Firebase Auth custom claims, where **admin is a superset** that satisfies any role check. Business owner is a real role: any signed-in user may submit a community business for admin approval and then manage that profile.
 - Smart Request Form (UC-01): a 4-step submission with draft autosave and email-verify reminder, category + region + urgency selects, document upload, and a request lifecycle in **6 states** (`pending`, `in_progress`, `awaiting_review`, `closed`, `rejected`, `referred`), plus a separate `archived` flag.
 - **Volunteer on-behalf submission (UC-01 A2) — built and live:** a volunteer submits for a low-digital-literacy beneficiary; the request records `onBehalf` + `submittedBy`, the volunteer becomes steward, and the admin detail view shows an "on behalf" badge.
 - **Suggest Alternatives (UC-01 A1) — built and live:** a simple If-Then rule (not AI) surfaces up to 3 approved answers in the same category on My Requests, via public `GET /api/suggestions?category=`.
-- Internal request management: server-validated status transitions, volunteer assignment (`assignedVolunteerId`), **refer-to-partner** (pick an answer → `referred` + archived), archive, internal notes, volunteer "mark as done", and audit logging across ~15 action types.
+- Internal request management: server-validated status transitions, volunteer assignment (`assignedVolunteerId`), **refer-to-partner** (pick an answer → `referred` + archived), archive, internal notes, volunteer "mark as done", and audit logging across ~15 action types. Requests carry a friendly **`REQ-####` display ID** (server counter) and a **`preferredLanguage`** field (he/am/en).
+- **Transparent rule-based volunteer matcher:** when assigning a request, the admin sees a ranked list of candidate volunteers scored by category, current workload, day-aware availability, and language, each with human-readable **reason chips** (`backend/src/lib/matchVolunteers.ts`, served by `GET /api/admin/requests/:id/candidates`). This is a simple If-Then ranking, not AI.
+- **Volunteer Operational Hub:** a dedicated area for volunteers with a dashboard, an **available pool** (claim open requests), **my requests** (assigned work), an **availability calendar** (recurring weekly windows + deadlines on an RTL-safe month grid), and personal insights.
+- **Admin back office:** dashboard, requests list + request detail, volunteers list + per-volunteer profile, users (roles / enable-disable), chats oversight console, approval queue, directory CRUD, **admin-managed category taxonomy**, and the insights dashboard.
 - Community Answers Catalog (UC-02): a filterable catalog of community offerings.
 - Businesses Directory (UC-03): self-registration, admin approval, search and filter, detail modal with optional website. (Organizations exist only as an admin-approval entity type, not a separate public directory.)
-- Internal Chat (UC-04): realtime, participant-only, showing both participants' photo + name via short-lived signed avatar URLs (initials fallback).
-- Admin Approval Workflow (UC-05): approval queue for businesses, answers, and organizations, with an audit log.
+- Internal Chat (UC-04): realtime, participant-only, showing both participants' photo + name via short-lived signed avatar URLs (initials fallback). Supports **chat attachments**, message pagination, and a **consent-close handshake** (an admin proposes closing a request and the counterpart confirms before it closes).
+- **Email notifications:** the NGO and participants receive transactional email on key events (a server-side `NotificationService`, throttled; there is no separate notifications UI screen).
+- Admin Approval Workflow (UC-05): approval queue for businesses and answers (partner organizations are modeled as `answers`), with an audit log.
 - **Admin Insights dashboard** (recharts): requests over time, by category, by status, average resolution days, and per-volunteer workload.
 - **Private document viewing:** request documents are never public — Storage denies all client reads; the admin and the assigned volunteer open a document only via a short-lived (~1h) server-minted signed URL. The same mechanism serves avatars.
 - **File safety:** uploads validated by MIME-type allowlist + size limit, stored in private Storage, accessed only via signed URLs to authorized roles.
@@ -38,7 +42,7 @@ Today, the organization needs **one digital community platform** that centralize
 ### Out of Scope
 - Full AI/ML smart-routing engine (beyond simple rule-based suggestions).
 - Antivirus / malware scanning of uploads — **future work** (uploads are validated by MIME-type allowlist + size limit and kept in private Storage in the MVP).
-- A separate public organizations directory (organizations are an admin-approval entity type only).
+- A separate organizations directory or collection (partner organizations are modeled as `answers` entries in the community answers catalog).
 - Native mobile apps (iOS / Android) — web platform only.
 - Payments / donations processing.
 - Multilingual support beyond Hebrew and English.
@@ -52,12 +56,12 @@ Today, the organization needs **one digital community platform** that centralize
 - **Admin** — approve profiles and answers, manage requests (assign, transition, refer, archive), manage taxonomies (categories / regions), and view the insights dashboard and audit logs.
 
 ## Tech Stack
-- **Frontend:** React 18 + Next.js (Pages Router) + Tailwind CSS in `frontend/`.
+- **Frontend:** React 18 + Next.js (Pages Router, under `frontend/src/pages`) + Tailwind CSS in `frontend/`. Styling uses hybrid **CSS Modules** (a co-located `*.module.css` per component) on top of a shared global layer (tokens / base / utilities / primitives).
 - **Backend:** Node.js + Express + Firebase Admin SDK in `backend/`.
-- **Data / Auth / Storage:** Firebase — Firestore (DB), Firebase Auth (with custom claims for roles), Firebase Storage (uploads). The data model has **10 entities** (`users`, `requests`, `organizations`, `answers`, `businesses`, `chats`, `messages`, `auditLogs`, `categories`, `regions`); referrals and attachments are now **embedded on the request** rather than standalone collections.
+- **Data / Auth / Storage:** Firebase — Firestore (DB), Firebase Auth (with custom claims for roles), Firebase Storage (uploads). The data model is **13 Firestore collections** (`answers`, `auditLogs`, `businesses`, `categories`, `chats`, `counters`, `messages`, `ratings`, `requestEvents`, `requests`, `users`, `volunteerApplications`, `volunteers`). Partner organizations are modeled as `answers` (there is no separate `organizations` collection); `regions` is a static taxonomy rather than a collection; and `referrals` and `attachments` are **embedded on the request** rather than standalone collections.
 - **Insights:** recharts powers the admin dashboard.
 - **Security:** deny-by-default Firestore + Storage rules; trusted writes via Express (Admin SDK); client SDK read-mostly + auth-only writes; admin-only `auditLogs`; participant-only chats; owner-or-admin requests; private attachments/avatars served via short-lived signed URLs.
-- **Deploy target:** Firebase Hosting for the frontend; Cloud Run or Vercel for the Express backend (final decision in M5).
+- **Deployment (live):** a single Firebase project `push-for-fulfillment-staging`. The Next.js frontend runs on Firebase **Hosting** (framework-aware); the Express backend runs on **Cloud Functions 2nd-gen** (function `api`, Node.js 22, region `us-east1`) and is reached through a Hosting rewrite **`/api/** → api`** (same-origin, no CORS). Live URL: **https://push-for-fulfillment-staging.web.app**.
 - **Bilingual:** HE/EN switch wired across all screens.
 
 ## Team
@@ -73,7 +77,7 @@ The team uses **vertical slicing** — each member owns one use case end-to-end 
 
 ## Timeline
 - **Semester A (done):** UML diagrams + system requirements + 5 use case templates + first risk assessment, all on this wiki.
-- **Semester B (current):** the MVP is **implemented end-to-end** — all 5 use cases (UC-01..UC-05) are live and none are mocked, with admin lifecycle controls, insights, private document viewing, and bilingual HE/EN. The wiki **Test Plan is filled** (≥10 test cases). Remaining work is deployment to Firebase Hosting and the end-to-end demo with the customer (NGO).
+- **Semester B (current):** the platform is **implemented end-to-end and deployed to staging** at **https://push-for-fulfillment-staging.web.app** — all 5 use cases (UC-01..UC-05) are live and none are mocked, alongside the Volunteer Operational Hub, the rule-based volunteer matcher, admin lifecycle controls, the full admin back office, insights, private document viewing, and bilingual HE/EN. The wiki **Test Plan documents 25 test cases (TC-01..TC-25)**; the cases are designed but their execution results are still pending. Remaining work is the end-to-end demo with the customer (NGO) and the project handover (see the [Client Handover & Installation Guide](Client-Handover-and-Installation-Guide)).
 
 ### Hard deadlines confirmed with the professor
 - **2026-05-24** — wiki Test Plan filled with at least 10 test cases.
